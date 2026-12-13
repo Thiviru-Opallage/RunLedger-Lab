@@ -14,10 +14,38 @@ services:
       retries: 20
 
   test:
-    build: .
+    build:
+      context: .
+      target: test
     profiles: [test]
     environment:
       RUNLEDGER_TEST_DSN: postgresql://runledger:runledger@db:5432/runledger
     depends_on:
       db:
         condition: service_healthy
+
+  migrate:
+    build:
+      context: .
+      target: runtime
+    profiles: [worker]
+    command: ["init-db"]
+    environment:
+      RUNLEDGER_DSN: postgresql://runledger:runledger@db:5432/runledger
+    depends_on:
+      db:
+        condition: service_healthy
+
+  worker:
+    build:
+      context: .
+      target: runtime
+    profiles: [worker]
+    init: true
+    restart: on-failure:5
+    stop_grace_period: 40s
+    environment:
+      RUNLEDGER_DSN: postgresql://runledger:runledger@db:5432/runledger
+    depends_on:
+      migrate:
+        condition: service_completed_successfully

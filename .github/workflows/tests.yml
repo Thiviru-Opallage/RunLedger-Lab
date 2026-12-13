@@ -13,11 +13,15 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
+      - name: Build integration test and worker images
+        run: docker compose --profile test --profile worker build test worker
       - name: Run pytest against PostgreSQL
-        run: docker compose run --build --rm test
+        run: docker compose run --rm test
+      - name: Check Python style
+        run: docker compose run --no-deps --rm test ruff check --no-cache src tests
       - name: Show PostgreSQL logs on failure
         if: failure()
         run: docker compose logs db
       - name: Remove test resources
         if: always()
-        run: docker compose down --volumes
+        run: docker compose --profile worker down --volumes
