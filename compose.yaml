@@ -1,0 +1,23 @@
+services:
+  db:
+    image: postgres:17
+    environment:
+      POSTGRES_DB: runledger
+      POSTGRES_USER: runledger
+      POSTGRES_PASSWORD: runledger
+    ports:
+      - "127.0.0.1:${RUNLEDGER_DB_PORT:-55432}:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U runledger -d runledger"]
+      interval: 2s
+      timeout: 3s
+      retries: 20
+
+  test:
+    build: .
+    profiles: [test]
+    environment:
+      RUNLEDGER_TEST_DSN: postgresql://runledger:runledger@db:5432/runledger
+    depends_on:
+      db:
+        condition: service_healthy
