@@ -1,0 +1,86 @@
+from collections.abc import Callable
+from dataclasses import dataclass
+from datetime import datetime, timedelta
+from uuid import UUID, uuid4
+
+import psycopg
+from psycopg.rows import dict_row
+from psycopg.types.json import Jsonb
+
+from .inventory import Inventory, parse_inventory
+
+
+@dataclass(frozen=True)
+class Claim:
+    job_id: int
+    token: UUID
+    expires_at: datetime
+    inventory: Inventory
+
+
+class Queue:
+    def __init__(
+        self,
+        dsn: str,
+        *,
+        lease: timedelta = timedelta(seconds=30),
+        clock: Callable[[], datetime] | None = None,
+    ) -> None:
+        if lease <= timedelta(0):
+            raise ValueError("lease must be positive")
+        self.dsn = dsn
+        self.lease = lease
+        self.clock = clock
+
+    def _now(self) -> datetime | None:
+        return self.clock() if self.clock is not None else None
+
+    def enqueue(self, inventory: Inventory) -> int:
+        with psycopg.connect(self.dsn) as conn:
+            row = conn.execute(
+                "INSERT INTO jobs (inventory) VALUES (%s) RETURNING id",
+                (Jsonb(parse_inventory(inventory)),),
+            ).fetchone()
+            assert row is not None
+            return row[0]
+
+    def claim(self) -> Claim | None:
+        now = self._now()
+        token = uuid4()
+        with psycopg.connect(self.dsn) as conn:
+            row = conn.execute("""
+                WITH candidate AS (
+                    SELECT id
+                    FROM jobs
+                    WHERE state IN ('queued', 'running')
+                      AND (state = 'queued' OR claim_expires_at <=
+                           COALESCE(%s::timestamptz, statement_timestamp()))
+                    ORDER BY id
+                    LIMIT 1
+                    FOR UPDATE SKIP LOCKED
+                )
+                UPDATE jobs AS job
+                SET state = 'running', claim_token = %s,
+                    claim_expires_at = COALESCE(%s::timestamptz, clock_timestamp()) + %s
+                FROM candidate
+                WHERE job.id = candidate.id
+                RETURNING job.id, job.claim_expires_at, job.inventory
+            """, (now, token, now, self.lease)).fetchone()
+            if row is None:
+                return None
+            return Claim(row[0], token, row[1], row[2])
+
+    def status(self, job_id: int | None = None) -> list[dict]:
+        with psycopg.connect(self.dsn, row_factory=dict_row) as conn:
+            return conn.execute("""
+                SELECT job.id, job.state, job.created_at, job.claim_expires_at,
+                       job.completed_at, report.contents AS report
+                FROM jobs AS job
+                LEFT JOIN LATERAL (
+                    SELECT contents FROM reports
+                    WHERE job_id = job.id
+                    ORDER BY id DESC LIMIT 1
+                ) AS report ON true
+                WHERE (%s::bigint IS NULL OR job.id = %s)
+                ORDER BY job.id
+            """, (job_id, job_id)).fetchall()
