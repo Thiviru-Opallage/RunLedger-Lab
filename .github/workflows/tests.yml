@@ -1,0 +1,23 @@
+name: Tests
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  postgres:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run pytest against PostgreSQL
+        run: docker compose run --build --rm test
+      - name: Show PostgreSQL logs on failure
+        if: failure()
+        run: docker compose logs db
+      - name: Remove test resources
+        if: always()
+        run: docker compose down --volumes
