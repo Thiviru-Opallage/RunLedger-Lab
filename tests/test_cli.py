@@ -49,3 +49,35 @@ def test_cli_enqueues_custom_inventory_and_reports_completion(
 
     assert main(["status", str(job_id + 1)]) == 1
     assert "was not found" in capsys.readouterr().err
+
+
+def test_cli_health_idempotency_stats_and_pagination(empty_dsn, monkeypatch, capsys):
+    monkeypatch.setenv("RUNLEDGER_DSN", empty_dsn)
+    assert main(["health"]) == 1
+    assert "schema is not current" in capsys.readouterr().err
+
+    assert main(["init-db"]) == 0
+    capsys.readouterr()
+    assert main(["health"]) == 0
+    assert json.loads(capsys.readouterr().out) == {"database": "ready"}
+
+    command = ["enqueue", "--idempotency-key", "snapshot-1"]
+    assert main(command) == 0
+    submitted = json.loads(capsys.readouterr().out)
+    assert main(command) == 0
+    assert json.loads(capsys.readouterr().out) == submitted
+    assert main(["enqueue"]) == 0
+    next_job = json.loads(capsys.readouterr().out)
+
+    assert main(["status", "--limit", "1"]) == 0
+    [first] = json.loads(capsys.readouterr().out)
+    assert first["id"] == submitted["job_id"]
+    assert main(["status", "--state", "queued", "--after-id", str(first["id"])]) == 0
+    [second] = json.loads(capsys.readouterr().out)
+    assert second["id"] == next_job["job_id"]
+
+    assert main(["stats"]) == 0
+    assert json.loads(capsys.readouterr().out) == {
+        "queued": 2, "delayed": 0, "running": 0,
+        "expired_claims": 0, "completed": 0, "failed": 0,
+    }

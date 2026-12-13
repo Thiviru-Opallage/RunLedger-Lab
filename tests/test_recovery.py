@@ -8,7 +8,6 @@ from runledger.inventory import DEMO_INVENTORY, summarize
 from runledger.queue import Queue
 from runledger.worker import Outcome, RunResult, run_once
 
-
 EXPECTED_REPORT = {
     "warehouse": "Harbor Depot",
     "sku_count": 3,
@@ -103,14 +102,17 @@ def test_claim_skips_a_locked_candidate(dsn):
 
 def test_migration_recovers_starter_data_and_enforces_uniqueness(empty_dsn, clock):
     migrate(empty_dsn, target=1)
-    queue = Queue(empty_dsn, clock=clock)
-    completed = queue.enqueue(DEMO_INVENTORY)
-    assert run_once(queue) == RunResult(Outcome.COMPLETED, completed)
-    interrupted = queue.enqueue(DEMO_INVENTORY)
-    assert queue.claim() is not None
-
     with psycopg.connect(empty_dsn) as conn:
-        for job_id in (completed, interrupted):
+        completed, = conn.execute("""
+            INSERT INTO jobs (inventory, state, completed_at)
+            VALUES (%s, 'completed', %s) RETURNING id
+        """, (Jsonb(DEMO_INVENTORY), clock())).fetchone()
+        interrupted, = conn.execute("""
+            INSERT INTO jobs (inventory, state, claim_token, claim_expires_at)
+            VALUES (%s, 'running', gen_random_uuid(), %s + interval '30 seconds') RETURNING id
+        """, (Jsonb(DEMO_INVENTORY), clock())).fetchone()
+
+        for job_id in (completed, completed, interrupted):
             conn.execute(
                 "INSERT INTO reports (job_id, contents) VALUES (%s, %s)",
                 (job_id, Jsonb(EXPECTED_REPORT)),
@@ -118,8 +120,11 @@ def test_migration_recovers_starter_data_and_enforces_uniqueness(empty_dsn, cloc
 
     migrate(empty_dsn)
     migrate(empty_dsn)
+    queue = Queue(empty_dsn, clock=clock)
     assert stored_reports(empty_dsn, completed) == [EXPECTED_REPORT]
     assert stored_reports(empty_dsn, interrupted) == []
+    assert queue.status(completed)[0]["attempts"] == 1
+    assert queue.status(interrupted)[0]["attempts"] == 1
 
     with pytest.raises(UniqueViolation), psycopg.connect(empty_dsn) as conn:
         conn.execute(
@@ -130,3 +135,4 @@ def test_migration_recovers_starter_data_and_enforces_uniqueness(empty_dsn, cloc
     clock.advance(30)
     assert run_once(queue) == RunResult(Outcome.COMPLETED, interrupted)
     assert stored_reports(empty_dsn, interrupted) == [EXPECTED_REPORT]
+    assert queue.status(interrupted)[0]["attempts"] == 2
