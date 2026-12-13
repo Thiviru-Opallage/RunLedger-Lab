@@ -1,7 +1,10 @@
 import psycopg
 import pytest
+from psycopg.errors import UniqueViolation
+from psycopg.types.json import Jsonb
 
-from runledger.inventory import DEMO_INVENTORY
+from runledger.db import migrate
+from runledger.inventory import DEMO_INVENTORY, summarize
 from runledger.queue import Queue
 from runledger.worker import Outcome, RunResult, run_once
 
@@ -54,3 +57,76 @@ def test_interrupted_report_rolls_back_and_fresh_worker_recovers(dsn, clock):
     assert run_once(next_worker) == RunResult(Outcome.IDLE)
     assert next_worker.status(job_id) == completed
     assert stored_reports(dsn, job_id) == [EXPECTED_REPORT]
+
+
+def test_expired_and_superseded_claim_cannot_write(dsn, clock):
+    first_worker = Queue(dsn, clock=clock)
+    job_id = first_worker.enqueue(DEMO_INVENTORY)
+    old_claim = first_worker.claim()
+    assert old_claim is not None
+    stale_summary = summarize(DEMO_INVENTORY)
+    stale_summary["total_units"] = 999
+
+    clock.advance(30)
+    assert first_worker.complete(old_claim, stale_summary) is False
+    assert stored_reports(dsn, job_id) == []
+
+    next_worker = Queue(dsn, clock=clock)
+    new_claim = next_worker.claim()
+    assert new_claim is not None
+    assert new_claim.job_id == job_id
+    assert new_claim.token != old_claim.token
+
+    assert first_worker.complete(old_claim, stale_summary) is False
+    assert stored_reports(dsn, job_id) == []
+    assert next_worker.complete(new_claim, summarize(DEMO_INVENTORY)) is True
+    assert first_worker.complete(old_claim, stale_summary) is False
+    assert stored_reports(dsn, job_id) == [EXPECTED_REPORT]
+
+
+def test_claim_skips_a_locked_candidate(dsn):
+    queue = Queue(dsn)
+    locked = queue.enqueue(DEMO_INVENTORY)
+    available = queue.enqueue(DEMO_INVENTORY)
+
+    with psycopg.connect(dsn) as conn:
+        conn.execute("SELECT id FROM jobs WHERE id = %s FOR UPDATE", (locked,))
+        claim = queue.claim()
+        assert claim is not None
+        assert claim.job_id == available
+
+    claim = queue.claim()
+    assert claim is not None
+    assert claim.job_id == locked
+    assert queue.claim() is None
+
+
+def test_migration_recovers_starter_data_and_enforces_uniqueness(empty_dsn, clock):
+    migrate(empty_dsn, target=1)
+    queue = Queue(empty_dsn, clock=clock)
+    completed = queue.enqueue(DEMO_INVENTORY)
+    assert run_once(queue) == RunResult(Outcome.COMPLETED, completed)
+    interrupted = queue.enqueue(DEMO_INVENTORY)
+    assert queue.claim() is not None
+
+    with psycopg.connect(empty_dsn) as conn:
+        for job_id in (completed, interrupted):
+            conn.execute(
+                "INSERT INTO reports (job_id, contents) VALUES (%s, %s)",
+                (job_id, Jsonb(EXPECTED_REPORT)),
+            )
+
+    migrate(empty_dsn)
+    migrate(empty_dsn)
+    assert stored_reports(empty_dsn, completed) == [EXPECTED_REPORT]
+    assert stored_reports(empty_dsn, interrupted) == []
+
+    with pytest.raises(UniqueViolation), psycopg.connect(empty_dsn) as conn:
+        conn.execute(
+            "INSERT INTO reports (job_id, contents) VALUES (%s, %s)",
+            (completed, Jsonb(EXPECTED_REPORT)),
+        )
+
+    clock.advance(30)
+    assert run_once(queue) == RunResult(Outcome.COMPLETED, interrupted)
+    assert stored_reports(empty_dsn, interrupted) == [EXPECTED_REPORT]

@@ -34,7 +34,9 @@ def empty_dsn():
     with psycopg.connect(base_dsn, autocommit=True) as conn:
         conn.execute(sql.SQL("CREATE SCHEMA {}").format(sql.Identifier(name)))
         try:
-            yield make_conninfo(base_dsn, options=f"-c search_path={name}")
+            yield make_conninfo(
+                base_dsn, options=f"-c search_path={name} -c statement_timeout=5000",
+            )
         finally:
             conn.execute(sql.SQL("DROP SCHEMA {} CASCADE").format(sql.Identifier(name)))
 
