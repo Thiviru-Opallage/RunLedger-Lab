@@ -13,8 +13,8 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
-      - name: Build integration test and worker images
-        run: docker compose --profile test --profile worker build test worker
+      - name: Build test, worker, and dashboard images
+        run: docker compose --profile test --profile dashboard build test worker dashboard
       - name: Run pytest against PostgreSQL
         run: docker compose run --rm test
       - name: Check Python style
@@ -24,4 +24,4 @@ jobs:
         run: docker compose logs db
       - name: Remove test resources
         if: always()
-        run: docker compose --profile worker down --volumes
+        run: docker compose --profile dashboard down --volumes

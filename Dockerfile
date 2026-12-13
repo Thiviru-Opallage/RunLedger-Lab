@@ -11,6 +11,11 @@ USER runledger
 ENTRYPOINT ["runledger"]
 CMD ["worker", "--watch"]
 
+FROM source AS dashboard
+RUN pip install --no-cache-dir ".[web]"
+USER runledger
+ENTRYPOINT ["python", "-m", "runledger.web"]
+
 FROM source AS test
 RUN pip install --no-cache-dir ".[test]"
 COPY tests ./tests

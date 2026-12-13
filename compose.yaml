@@ -28,7 +28,7 @@ services:
     build:
       context: .
       target: runtime
-    profiles: [worker]
+    profiles: [worker, dashboard]
     command: ["init-db"]
     environment:
       RUNLEDGER_DSN: postgresql://runledger:runledger@db:5432/runledger
@@ -40,7 +40,7 @@ services:
     build:
       context: .
       target: runtime
-    profiles: [worker]
+    profiles: [worker, dashboard]
     init: true
     restart: on-failure:5
     stop_grace_period: 40s
@@ -49,3 +49,22 @@ services:
     depends_on:
       migrate:
         condition: service_completed_successfully
+
+  dashboard:
+    build:
+      context: .
+      target: dashboard
+    profiles: [dashboard]
+    environment:
+      RUNLEDGER_DSN: postgresql://runledger:runledger@db:5432/runledger
+      RUNLEDGER_DASHBOARD_BIND: 0.0.0.0
+    ports:
+      - "127.0.0.1:${RUNLEDGER_DASHBOARD_PORT:-8090}:8090"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:8090/api/health', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 5

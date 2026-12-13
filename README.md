@@ -4,6 +4,28 @@ RunLedger generates fictional warehouse inventory summaries in a recoverable
 PostgreSQL job queue. It guarantees **one stored result per job**. If a worker
 stops or its claim expires, another worker can recompute the summary.
 
+## Web dashboard
+
+Start the dashboard, PostgreSQL, and a continuous worker with Docker Compose.
+
+```sh
+docker compose --profile dashboard up -d --build --wait dashboard worker
+```
+
+Open [RunLedger at 127.0.0.1:8090](http://127.0.0.1:8090). Choose **New job**
+to enter an inventory snapshot or load the Harbor Depot sample. **Job queue**
+shows attempts, scheduled retries, and failure reasons. **Reports** lists
+completed jobs and lets you download their stored summaries as JSON. The
+dashboard refreshes every five seconds while the tab is visible.
+
+Jobs submitted from the dashboard use the same queue as the CLI. The local
+dashboard listens on the loopback interface. Set `RUNLEDGER_DASHBOARD_PORT` to
+change its host port. It is a local operator interface without user accounts.
+
+```sh
+docker compose --profile dashboard stop dashboard worker
+```
+
 ## Commands
 
 | Command | What it does |
