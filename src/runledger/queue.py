@@ -7,7 +7,7 @@ import psycopg
 from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
 
-from .inventory import Inventory, parse_inventory
+from .inventory import Inventory, Summary, parse_inventory
 
 
 @dataclass(frozen=True)
@@ -84,3 +84,27 @@ class Queue:
                 WHERE (%s::bigint IS NULL OR job.id = %s)
                 ORDER BY job.id
             """, (job_id, job_id)).fetchall()
+
+    def complete(
+        self,
+        claim: Claim,
+        summary: Summary,
+        *,
+        after_report_write: Callable[[], None] | None = None,
+    ) -> bool:
+        with psycopg.connect(self.dsn) as conn:
+            conn.execute(
+                "INSERT INTO reports (job_id, contents) VALUES (%s, %s)",
+                (claim.job_id, Jsonb(summary)),
+            )
+        if after_report_write is not None:
+            after_report_write()
+
+        with psycopg.connect(self.dsn) as conn:
+            result = conn.execute("""
+                UPDATE jobs
+                SET state = 'completed', claim_token = NULL, claim_expires_at = NULL,
+                    completed_at = COALESCE(%s::timestamptz, clock_timestamp())
+                WHERE id = %s AND state = 'running' AND claim_token = %s
+            """, (self._now(), claim.job_id, claim.token))
+            return result.rowcount == 1
