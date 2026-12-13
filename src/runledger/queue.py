@@ -76,11 +76,7 @@ class Queue:
                 SELECT job.id, job.state, job.created_at, job.claim_expires_at,
                        job.completed_at, report.contents AS report
                 FROM jobs AS job
-                LEFT JOIN LATERAL (
-                    SELECT contents FROM reports
-                    WHERE job_id = job.id
-                    ORDER BY id DESC LIMIT 1
-                ) AS report ON true
+                LEFT JOIN reports AS report ON report.job_id = job.id
                 WHERE (%s::bigint IS NULL OR job.id = %s)
                 ORDER BY job.id
             """, (job_id, job_id)).fetchall()
@@ -93,18 +89,35 @@ class Queue:
         after_report_write: Callable[[], None] | None = None,
     ) -> bool:
         with psycopg.connect(self.dsn) as conn:
+            # Hold the row lock from ownership verification through commit.
+            owner = conn.execute("""
+                SELECT claim_expires_at
+                FROM jobs
+                WHERE id = %s AND state = 'running' AND claim_token = %s
+                FOR UPDATE
+            """, (claim.job_id, claim.token)).fetchone()
+            if owner is None:
+                return False
+
+            # Read the clock after any wait for the row lock.
+            current_time = conn.execute(
+                "SELECT COALESCE(%s::timestamptz, clock_timestamp())", (self._now(),),
+            ).fetchone()
+            assert current_time is not None
+            if owner[0] <= current_time[0]:
+                return False
+
             conn.execute(
                 "INSERT INTO reports (job_id, contents) VALUES (%s, %s)",
                 (claim.job_id, Jsonb(summary)),
             )
-        if after_report_write is not None:
-            after_report_write()
+            if after_report_write is not None:
+                after_report_write()
 
-        with psycopg.connect(self.dsn) as conn:
-            result = conn.execute("""
+            conn.execute("""
                 UPDATE jobs
                 SET state = 'completed', claim_token = NULL, claim_expires_at = NULL,
                     completed_at = COALESCE(%s::timestamptz, clock_timestamp())
-                WHERE id = %s AND state = 'running' AND claim_token = %s
-            """, (self._now(), claim.job_id, claim.token))
-            return result.rowcount == 1
+                WHERE id = %s
+            """, (self._now(), claim.job_id))
+            return True

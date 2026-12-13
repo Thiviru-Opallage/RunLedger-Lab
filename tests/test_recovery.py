@@ -30,7 +30,7 @@ def stored_reports(dsn: str, job_id: int) -> list[dict]:
     return [row[0] for row in rows]
 
 
-def test_split_transaction_leaves_duplicate_after_reclaim(dsn, clock):
+def test_interrupted_report_rolls_back_and_fresh_worker_recovers(dsn, clock):
     first_worker = Queue(dsn, clock=clock)
     job_id = first_worker.enqueue(DEMO_INVENTORY)
 
@@ -38,10 +38,19 @@ def test_split_transaction_leaves_duplicate_after_reclaim(dsn, clock):
         run_once(first_worker, after_report_write=stop_after_report_write)
 
     assert first_worker.status(job_id)[0]["state"] == "running"
-    assert stored_reports(dsn, job_id) == [EXPECTED_REPORT]
+    assert stored_reports(dsn, job_id) == []
+
+    next_worker = Queue(dsn, clock=clock)
+    assert run_once(next_worker) == RunResult(Outcome.IDLE)
 
     clock.advance(30)
-    next_worker = Queue(dsn, clock=clock)
     assert run_once(next_worker) == RunResult(Outcome.COMPLETED, job_id)
-    assert next_worker.status(job_id)[0]["state"] == "completed"
-    assert stored_reports(dsn, job_id) == [EXPECTED_REPORT, EXPECTED_REPORT]
+    completed = next_worker.status(job_id)
+    assert completed[0]["state"] == "completed"
+    assert completed[0]["claim_expires_at"] is None
+    assert completed[0]["report"] == EXPECTED_REPORT
+    assert stored_reports(dsn, job_id) == [EXPECTED_REPORT]
+
+    assert run_once(next_worker) == RunResult(Outcome.IDLE)
+    assert next_worker.status(job_id) == completed
+    assert stored_reports(dsn, job_id) == [EXPECTED_REPORT]
