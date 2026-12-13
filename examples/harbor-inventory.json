@@ -1,0 +1,9 @@
+{
+  "warehouse": "Harbor Depot",
+  "low_stock_threshold": 5,
+  "items": [
+    {"sku": "LANTERN", "quantity": 3},
+    {"sku": "ROPE", "quantity": 12},
+    {"sku": "GLOVES", "quantity": 0}
+  ]
+}
