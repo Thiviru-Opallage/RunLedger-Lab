@@ -1,0 +1,102 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-13T07:40:43.640Z",
+  "title": "Design System: RunLedger",
+  "extensions": {
+    "shadows": [
+      {
+        "name": "drawer",
+        "value": "-12px 0 45px #21163724",
+        "purpose": "Lifts the drawer over the workspace."
+      },
+      {
+        "name": "toast",
+        "value": "0 5px 20px #21163726",
+        "purpose": "Lifts transient feedback over the workspace."
+      }
+    ],
+    "motion": [
+      {
+        "name": "ease-out",
+        "value": "cubic-bezier(.23, 1, .32, 1)",
+        "purpose": "Eases button presses and the pointer-triggered drawer reveal."
+      },
+      {
+        "name": "drawer-reveal",
+        "value": "220ms",
+        "purpose": "Fades in the drawer from a 14px horizontal offset."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "compact-rail",
+        "value": "1150px"
+      },
+      {
+        "name": "stacked-workbench",
+        "value": "960px"
+      },
+      {
+        "name": "top-navigation",
+        "value": "720px"
+      },
+      {
+        "name": "compact-ledger",
+        "value": "530px"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "Starts a job or submits the form.",
+      "html": "<button class=\"ds-control\" type=\"button\">New job</button>",
+      "css": ".ds-control { min-height: 42px; padding: 0 13px; border: 1px solid; border-radius: 8px; font: 670 13px/1.2 'Segoe UI', system-ui, sans-serif; cursor: pointer; transition: background 150ms, transform 120ms cubic-bezier(.23, 1, .32, 1); } .ds-control:active { transform: translateY(1px); } .ds-control:focus-visible { outline: 2px solid #7955dc; outline-offset: 3px; } .ds-control { background: #5536bd; border-color: #5536bd; color: #fff; } .ds-control:hover { background: #4324a5; }"
+    },
+    {
+      "name": "Secondary button",
+      "kind": "button",
+      "refersTo": "button-secondary",
+      "description": "Refreshes the ledger or provides a secondary action.",
+      "html": "<button class=\"ds-control\" type=\"button\">Refresh</button>",
+      "css": ".ds-control { min-height: 42px; padding: 0 13px; border: 1px solid; border-radius: 8px; font: 670 13px/1.2 'Segoe UI', system-ui, sans-serif; cursor: pointer; transition: background 150ms, transform 120ms cubic-bezier(.23, 1, .32, 1); } .ds-control:active { transform: translateY(1px); } .ds-control:focus-visible { outline: 2px solid #7955dc; outline-offset: 3px; } .ds-control { background: #fff; border-color: #e1ddea; color: #44395b; } .ds-control:hover { background: #f5f1fd; }"
+    },
+    {
+      "name": "Input",
+      "kind": "input",
+      "refersTo": "field",
+      "description": "A labeled field in the submission drawer.",
+      "html": "<label class=\"ds-label\">Warehouse<input class=\"ds-control\" placeholder=\"e.g. Harbor Depot\"></label>",
+      "css": ".ds-label { display: grid; gap: 5px; color: #483c5c; font: 650 13px 'Segoe UI', system-ui, sans-serif; } .ds-control { min-height: 41px; padding: 7px 9px; border: 1px solid #e1dcea; border-radius: 7px; color: #211b37; background: #fcfbfe; font: 450 14px 'Segoe UI', system-ui, sans-serif; } .ds-control::placeholder { color: #716781; } .ds-control:focus-visible { outline: 2px solid #7955dc; outline-offset: 3px; }"
+    },
+    {
+      "name": "Navigation",
+      "kind": "nav",
+      "refersTo": "nav-active",
+      "description": "The current page uses a pale violet fill.",
+      "html": "<nav class=\"ds-nav\" aria-label=\"Dashboard\"><a class=\"ds-control\" href=\"#overview\" aria-current=\"page\">Overview</a><a class=\"ds-control\" href=\"#queue\">Job queue</a></nav>",
+      "css": ".ds-nav { display: grid; gap: 4px; } .ds-control { box-sizing: border-box; min-height: 44px; padding: 11px 12px; border-radius: 8px; color: #635d74; font: 620 14px 'Segoe UI', system-ui, sans-serif; text-decoration: none; transition: background 150ms, color 150ms; } .ds-control:hover { background: #f7f3ff; } .ds-control[aria-current] { color: #4a309b; background: #f0ebff; } .ds-control:focus-visible { outline: 2px solid #7955dc; outline-offset: 3px; }"
+    },
+    {
+      "name": "State badges",
+      "kind": "chip",
+      "refersTo": "badge-queued",
+      "description": "Plain-text status paired with its state color.",
+      "html": "<span class=\"ds-state ds-queued\">Queued</span> <span class=\"ds-state ds-running\">Running</span> <span class=\"ds-state ds-completed\">Completed</span> <span class=\"ds-state ds-failed\">Failed</span>",
+      "css": ".ds-state { display: inline-flex; align-items: center; gap: 5px; padding: 4px 6px; border-radius: 6px; font: 680 11px/1.4 'Segoe UI', system-ui, sans-serif; } .ds-state::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: currentColor; } .ds-queued { color: #79531a; background: #fcf2db; } .ds-running { color: #5233a7; background: #f0eaff; } .ds-completed { color: #225d48; background: #e9f6ef; } .ds-failed { color: #983a4b; background: #fce9ed; }"
+    },
+    {
+      "name": "Queue composition",
+      "kind": "card",
+      "refersTo": "composition-panel",
+      "description": "Overview panel with an empty ring and center total.",
+      "html": "<article class=\"ds-panel\"><h2 class=\"ds-title\">Queue composition</h2><p class=\"ds-caption\">All submitted jobs by state</p><div class=\"ds-dial\"><svg viewBox=\"0 0 160 160\" aria-hidden=\"true\"><circle class=\"ds-guide\" cx=\"80\" cy=\"80\" r=\"75\"/><circle class=\"ds-track\" cx=\"80\" cy=\"80\" r=\"61\"/></svg><span class=\"ds-total\"><strong>0</strong><small>Total jobs</small></span></div></article>",
+      "css": ".ds-panel { padding: 20px 18px 16px; border-radius: 12px; background: #211637; color: #fbf8ff; font: 13px 'Segoe UI', system-ui, sans-serif; } .ds-title { margin: 0; font-size: 18px; font-weight: 710; line-height: 1.25; letter-spacing: -.02em; } .ds-caption { margin: 4px 0 0; color: #c6b9df; font-size: 12px; } .ds-dial { position: relative; display: grid; place-items: center; width: 174px; max-width: 100%; margin: 18px auto 12px; } .ds-dial svg { width: 100%; fill: none; } .ds-guide { stroke: #493762; stroke-width: .75; stroke-dasharray: 1 4; } .ds-track { stroke: #3b2b53; stroke-width: 9; } .ds-total { position: absolute; text-align: center; } .ds-total strong { display: block; font-size: 34px; font-weight: 700; line-height: 1.05; letter-spacing: -.04em; } .ds-total small { color: #c6b9df; font-size: 11px; }"
+    }
+  ],
+  "narrative": {
+    "overview": "RunLedger is a light operations ledger with a warm-violet palette. The quiet workspace makes job state and the primary action easy to find. The dark queue composition panel gives the overall state mix a distinct place beside the individual jobs."
+  }
+}
