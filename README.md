@@ -4,12 +4,17 @@ RunLedger generates fictional warehouse inventory summaries in a recoverable
 PostgreSQL job queue. It guarantees **one stored result per job**. If a worker
 stops or its claim expires, another worker can recompute the summary.
 
+## Commands
+
 | Command | What it does |
 | --- | --- |
 | `runledger init-db` | Apply pending database migrations |
 | `runledger enqueue [INVENTORY.json]` | Queue a snapshot of an inventory, or use the built-in Harbor Depot demo |
 | `runledger worker --once` | Claim and process at most one available job |
-| `runledger status [JOB_ID]` | Show job state, timestamps, and the stored report as JSON |
+| `runledger worker --watch` | Poll for jobs and finish in-flight work on SIGINT or SIGTERM |
+| `runledger status [JOB_ID]` | Show state, attempts, lease or retry timestamps, and the stored report as JSON |
+| `runledger stats` | Show queue totals, delayed retries, and expired claims |
+| `runledger health` | Check the connection and migration versions |
 
 ## Run locally
 
@@ -49,6 +54,27 @@ The Compose database listens on `127.0.0.1:55432` by default. Set
 `RUNLEDGER_DSN` for a different database. If you override the Compose host port
 with `RUNLEDGER_DB_PORT`, set the matching port in `RUNLEDGER_DSN`.
 
+## Run a continuous worker
+
+```sh
+docker compose --profile worker up -d --build worker
+docker compose --profile worker exec worker runledger health
+docker compose --profile worker exec worker runledger enqueue --idempotency-key harbor-demo-1
+docker compose --profile worker exec worker runledger status
+docker compose --profile worker logs worker
+```
+
+The Compose profile applies migrations before starting a non-root worker.
+Repeat the enqueue command to return the same job ID, even if its report has
+already completed. Use the same key and normalized inventory and attempt limit
+when retrying a submission. Using the key with different input returns an error.
+Omit the key to create a new job.
+
+The worker emits JSON logs to stderr for start, stop, database retries, and job
+outcomes. Use `runledger status --state failed` to find terminal jobs and inspect
+their `last_error`. List mode returns the first 100 jobs in ID order. Pass the last
+seen ID with `--after-id` to fetch the next page, or set `--limit` to change the page size.
+
 ## How recovery works
 
 1. A short PostgreSQL transaction selects the oldest available job by ID with
@@ -66,6 +92,14 @@ because it was committed separately. Once the replacement worker claims the
 job, the previous token cannot publish a result. PostgreSQL supplies the
 production clock. Tests advance a controlled clock to reach the lease boundary.
 
+Each claim uses one attempt. Report-generation errors retry after 5 seconds,
+with the delay doubling on each failure up to 5 minutes. Expired claims can
+become eligible immediately. Invalid saved inventories and exhausted attempts
+end in `failed` with no stored report. The default is five attempts. Set
+`enqueue --max-attempts N` to override it for a job. When an attempt budget is
+exhausted, an operator can review the error and submit corrected input as a new
+job with a new idempotency key.
+
 See the [PostgreSQL locking clause reference](https://www.postgresql.org/docs/current/sql-select.html#SQL-FOR-UPDATE-SHARE).
 
 ## Reproduce the starter and the fix
@@ -79,15 +113,27 @@ each test. The recovery test interrupts the worker immediately after its report
 insert, checks for zero committed reports, advances the clock, and verifies
 that a fresh worker stores the expected summary. It then runs the worker again
 and checks that the completed job and its report are identical.
+The operations tests cover concurrent idempotent submission, delayed retries,
+terminal failure, and health, stats, and pagination commands.
 
 The runnable Git tag [`starter-split-transaction`](https://github.com/Thiviru-Opallage/RunLedger-Lab/tree/starter-split-transaction)
 contains the starter and a test that demonstrates two committed reports for one
 job. Run the same Compose test command at that tag to reproduce the duplicate.
 
-To upgrade a starter database, stop the starter workers and run
-`runledger init-db` from the fixed version before starting workers again. The
-migration keeps the newest stored report for each completed job and discards
-reports for unfinished jobs so their retries can regenerate them.
+## Upgrade and deployment
+
+Stop workers from earlier releases, run `runledger init-db`, and check
+`runledger health` before restarting workers. The starter migration keeps the
+newest stored report for each completed job and discards reports for unfinished
+jobs so retries can regenerate them. The lifecycle migration preserves earlier
+job IDs and reports, giving existing running and completed jobs one recorded
+attempt. Back up a database with data you need before applying a migration.
+
+For a deployment outside the lab, run the `runtime` image against a persistent
+PostgreSQL instance. Inject its connection string via `RUNLEDGER_DSN` and run
+migrations as a separate deployment step. The Compose password and database
+volume are for the local lab. Worker instances can share the same database.
+The default lease is 30 seconds and fits the built-in report generator.
 
 When finished with the lab, `docker compose down --volumes` removes its
 disposable database.
