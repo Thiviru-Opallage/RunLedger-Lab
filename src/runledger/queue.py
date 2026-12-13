@@ -125,19 +125,28 @@ class Queue:
         state: str | None = None,
         after_id: int = 0,
         limit: int | None = None,
+        before_id: int | None = None,
+        newest_first: bool = False,
+        search: str = "",
     ) -> list[dict]:
+        order = "DESC" if newest_first else "ASC"
         with psycopg.connect(self.dsn, row_factory=dict_row) as conn:
-            return conn.execute("""
+            return conn.execute(f"""
                 SELECT job.id, job.state, job.created_at, job.claim_expires_at,
                        job.completed_at, report.contents AS report, job.attempts,
-                       job.max_attempts, job.available_at, job.failed_at, job.last_error
+                       job.max_attempts, job.available_at, job.failed_at, job.last_error,
+                       job.inventory->>'warehouse' AS warehouse
                 FROM jobs AS job
                 LEFT JOIN reports AS report ON report.job_id = job.id
                 WHERE (%s::bigint IS NULL OR job.id = %s) AND job.id > %s
                   AND (%s::text IS NULL OR job.state = %s)
-                ORDER BY job.id
+                  AND (%s::bigint IS NULL OR job.id < %s)
+                  AND (%s = '' OR job.id::text = %s
+                       OR strpos(lower(job.inventory->>'warehouse'), lower(%s)) > 0)
+                ORDER BY job.id {order}
                 LIMIT %s
-            """, (job_id, job_id, after_id, state, state, limit)).fetchall()
+            """, (job_id, job_id, after_id, state, state, before_id, before_id,
+                  search, search.removeprefix("#"), search, limit)).fetchall()
 
     def stats(self) -> dict:
         with psycopg.connect(self.dsn, row_factory=dict_row) as conn:

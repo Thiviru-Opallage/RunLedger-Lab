@@ -1,0 +1,183 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>RunLedger Dashboard</title>
+  <link rel="icon" href="/assets/mark.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/assets/dashboard.css">
+  <script type="module" src="/assets/dashboard.js"></script>
+</head>
+<body>
+  <svg class="sprite" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+    <symbol id="i-grid" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></symbol>
+    <symbol id="i-queue" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h10"/><path d="m17 16 3 2-3 2z"/></symbol>
+    <symbol id="i-report" viewBox="0 0 24 24"><path d="M13 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V10z"/><path d="M13 3v7h7M8 14h8m-8 3h5"/></symbol>
+    <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
+    <symbol id="i-activity" viewBox="0 0 24 24"><path d="M2 12h5l3-7 4 14 3-7h5"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/></symbol>
+    <symbol id="i-alert" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7.5v5m0 3.5h.01"/></symbol>
+    <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+    <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 7v5h-5M4 17v-5h5"/><path d="M5.5 9a7 7 0 0 1 11.8-3L20 9M4 15l2.7 3A7 7 0 0 0 18.5 15"/></symbol>
+    <symbol id="i-search" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="5.5"/><path d="m15 15 4 4"/></symbol>
+    <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M4 12h15m-5-5 5 5-5 5"/></symbol>
+    <symbol id="i-chevron" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></symbol>
+    <symbol id="i-close" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
+    <symbol id="i-box" viewBox="0 0 24 24"><path d="M4 7l8-4 8 4v10l-8 4-8-4zM4 7l8 4 8-4m-8 4v10M8 5l8 4"/></symbol>
+    <symbol id="i-database" viewBox="0 0 24 24"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 4 16 4 16 0V5M4 12c0 4 16 4 16 0"/></symbol>
+    <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 3v12m-4-4 4 4 4-4M4 16v4h16v-4"/></symbol>
+    <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16m-14 0 1 13h10l1-13m-9 0V4h6v3"/></symbol>
+  </svg>
+  <a class="skip" href="#main">Skip to content</a>
+  <div class="app-shell">
+    <aside class="sidebar">
+      <a class="brand" href="#overview">
+        <img src="/assets/mark.svg" width="38" height="38" alt="">
+        <span>RunLedger<small>Inventory operations</small></span>
+      </a>
+      <nav aria-label="Dashboard">
+        <a href="#overview" data-view="overview" aria-current="page"><svg><use href="#i-grid"/></svg>Overview</a>
+        <a href="#queue" data-view="queue"><svg><use href="#i-queue"/></svg>Job queue</a>
+        <a href="#reports" data-view="reports"><svg><use href="#i-report"/></svg>Reports</a>
+      </nav>
+      <div class="sidebar-foot">
+        <div class="db-icon"><svg><use href="#i-database"/></svg></div>
+        <div><strong>PostgreSQL</strong><small>Report storage</small></div>
+      </div>
+    </aside>
+    <div class="workspace">
+      <header class="topbar">
+        <span class="breadcrumb">Workspace <svg><use href="#i-chevron"/></svg> <strong id="crumb">Overview</strong></span>
+        <span class="connection" id="connection" data-status="connecting">
+          <span class="dot"></span><span id="connection-label">Connecting</span>
+        </span>
+      </header>
+      <main id="main" tabindex="-1">
+        <div class="page-heading">
+          <div><h1 id="page-title">Queue overview</h1><p id="page-subtitle">Follow inventory jobs from submission to stored report.</p></div>
+          <div class="heading-actions">
+            <button class="button secondary" id="refresh" type="button"><svg><use href="#i-refresh"/></svg><span>Refresh</span></button>
+            <button class="button primary" id="new-job" type="button"><svg><use href="#i-plus"/></svg>New job</button>
+          </div>
+        </div>
+        <section class="metrics" id="metrics" aria-label="Queue totals">
+          <button class="metric" type="button" data-filter="queued">
+            <span class="metric-icon queued"><svg><use href="#i-clock"/></svg></span><span class="metric-label">Queued</span>
+            <strong id="count-queued">&ndash;</strong><small id="queued-note">Awaiting a worker</small>
+          </button>
+          <button class="metric" type="button" data-filter="running">
+            <span class="metric-icon running"><svg><use href="#i-activity"/></svg></span><span class="metric-label">Running</span>
+            <strong id="count-running">&ndash;</strong><small id="running-note">Claimed by a worker</small>
+          </button>
+          <button class="metric" type="button" data-filter="completed">
+            <span class="metric-icon completed"><svg><use href="#i-check"/></svg></span><span class="metric-label">Completed</span>
+            <strong id="count-completed">&ndash;</strong><small>Reports available</small>
+          </button>
+          <button class="metric" type="button" data-filter="failed">
+            <span class="metric-icon failed"><svg><use href="#i-alert"/></svg></span><span class="metric-label">Failed</span>
+            <strong id="count-failed">&ndash;</strong><small>Needs review</small>
+          </button>
+        </section>
+        <div class="workbench" id="workbench">
+          <section class="ledger" aria-labelledby="table-title">
+            <div class="ledger-heading">
+              <div><h2 id="table-title">Recent jobs</h2><p id="table-caption">Open a job to see its attempts and result.</p></div>
+              <label class="search">
+                <svg><use href="#i-search"/></svg>
+                <span class="sr-only">Search by warehouse or job ID</span>
+                <input id="search" type="search" maxlength="100" placeholder="Search jobs">
+              </label>
+            </div>
+            <div class="filters" id="filters" role="group" aria-label="Filter by job state">
+              <button type="button" data-state="" aria-pressed="true">All jobs</button>
+              <button type="button" data-state="queued" aria-pressed="false">Queued</button>
+              <button type="button" data-state="running" aria-pressed="false">Running</button>
+              <button type="button" data-state="completed" aria-pressed="false">Completed</button>
+              <button type="button" data-state="failed" aria-pressed="false">Failed</button>
+            </div>
+            <div class="table-region">
+              <table>
+                <thead><tr><th scope="col">Job / Warehouse</th><th scope="col">State</th><th scope="col">Attempts</th><th scope="col">Submitted</th><th scope="col"><span class="sr-only">Open</span></th></tr></thead>
+                <tbody id="job-rows"></tbody>
+              </table>
+              <div class="empty" id="table-message">
+                <span class="empty-icon"><svg><use href="#i-box"/></svg></span>
+                <strong id="empty-title">Loading jobs</strong><p id="empty-note">Reading the queue…</p>
+                <button class="button secondary" id="sample-start" type="button" hidden>Try sample inventory <svg><use href="#i-arrow"/></svg></button>
+              </div>
+            </div>
+            <div class="ledger-footer">
+              <span id="page-count">Jobs appear here as they are submitted.</span>
+              <div class="pagination">
+                <button class="button icon-button previous" id="previous" type="button" aria-label="Previous page" disabled><svg><use href="#i-chevron"/></svg></button>
+                <button class="button icon-button" id="next" type="button" aria-label="Next page" disabled><svg><use href="#i-chevron"/></svg></button>
+              </div>
+            </div>
+          </section>
+          <aside class="distribution" id="distribution" aria-labelledby="distribution-title">
+            <div class="distribution-heading">
+              <div><h2 id="distribution-title">Queue composition</h2><p>All submitted jobs by state</p></div>
+              <span class="scope-mark"><svg><use href="#i-activity"/></svg></span>
+            </div>
+            <div class="dial" aria-hidden="true">
+              <svg viewBox="0 0 160 160">
+                <circle class="dial-guide" cx="80" cy="80" r="75"/>
+                <circle class="dial-track" cx="80" cy="80" r="61"/>
+                <g transform="rotate(-90 80 80)">
+                  <circle class="arc queued" data-arc="queued" cx="80" cy="80" r="61" pathLength="100" stroke-dasharray="0 100"/>
+                  <circle class="arc running" data-arc="running" cx="80" cy="80" r="61" pathLength="100" stroke-dasharray="0 100"/>
+                  <circle class="arc completed" data-arc="completed" cx="80" cy="80" r="61" pathLength="100" stroke-dasharray="0 100"/>
+                  <circle class="arc failed" data-arc="failed" cx="80" cy="80" r="61" pathLength="100" stroke-dasharray="0 100"/>
+                </g>
+              </svg>
+              <span><strong id="dial-total">&ndash;</strong><small>Total jobs</small></span>
+            </div>
+            <ul class="legend">
+              <li><span class="legend-dot queued"></span>Queued<strong data-total="queued">&ndash;</strong></li>
+              <li><span class="legend-dot running"></span>Running<strong data-total="running">&ndash;</strong></li>
+              <li><span class="legend-dot completed"></span>Completed<strong data-total="completed">&ndash;</strong></li>
+              <li><span class="legend-dot failed"></span>Failed<strong data-total="failed">&ndash;</strong></li>
+            </ul>
+          </aside>
+        </div>
+        <footer class="workspace-foot"><span>RunLedger</span><span id="updated">Waiting for the queue</span></footer>
+      </main>
+    </div>
+  </div>
+
+  <dialog class="drawer" id="enqueue-dialog" aria-labelledby="enqueue-title">
+    <form id="enqueue-form" novalidate>
+      <div class="drawer-heading"><div><h2 id="enqueue-title">New inventory job</h2><p>Submit a snapshot for the next available worker.</p></div>
+        <button type="button" class="button icon-button close" data-close aria-label="Close new job"><svg><use href="#i-close"/></svg></button>
+      </div>
+      <div class="drawer-body">
+        <button class="button secondary" type="button" id="load-sample"><svg><use href="#i-box"/></svg>Use sample inventory</button>
+        <label class="field">Warehouse <input id="warehouse" required maxlength="120" placeholder="e.g. Harbor Depot" autofocus></label>
+        <div class="field-pair">
+          <label class="field">Low-stock threshold <input id="threshold" type="number" min="0" max="2147483647" value="5" required></label>
+          <label class="field">Attempt limit <input id="max-attempts" type="number" min="1" max="25" value="5" required></label>
+        </div>
+        <fieldset class="items"><legend>Inventory items</legend>
+          <p>Quantities at or below the threshold appear in the low-stock report.</p>
+          <div id="item-fields"></div>
+          <button class="button secondary" type="button" id="add-item"><svg><use href="#i-plus"/></svg>Add item</button>
+        </fieldset>
+        <p class="form-error" id="form-error" role="alert"></p>
+      </div>
+      <div class="drawer-footer">
+        <button class="button secondary" type="button" data-close>Cancel</button>
+        <button class="button primary" id="submit-job" type="submit"><svg><use href="#i-plus"/></svg><span>Enqueue job</span></button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog class="drawer" id="detail-dialog" aria-labelledby="detail-title">
+    <div class="drawer-heading"><div><h2 id="detail-title">Job details</h2><p id="detail-subtitle">Inventory report</p></div>
+      <button type="button" class="button icon-button close" data-close aria-label="Close job details" autofocus><svg><use href="#i-close"/></svg></button>
+    </div>
+    <div class="drawer-body" id="detail-body"></div>
+  </dialog>
+  <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+</body>
+</html>
